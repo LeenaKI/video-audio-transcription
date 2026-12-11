@@ -1,4 +1,4 @@
-# Video to Text — Ubuntu
+# Video to Text
 Convert videos to MP3 and audio-only MPEG, or transcribe uploaded audio to TXT.
 No programming needed after installation.
 
@@ -31,7 +31,7 @@ To stop it, press Ctrl+C. To start again, repeat only the two start commands.
 1. Open the **Video to Audio** tab and upload a video.
 2. Click Convert to MP3 and MPEG. Preview the MP3 and download either or both.
 3. Switch to the **Audio to Text** tab and choose an uploaded audio file or the converted MP3/MPEG.
-4. Click Transcribe audio. Review the transcript and download the UTF-8 TXT.
+4. Use the audio player to listen, pause, or seek while editing. Click Transcribe audio. Review and edit the transcript, click Save edits, and download the UTF-8 TXT.
    The first transcription downloads the base model; subsequent runs reuse it.
    An internet connection is needed for installation and the initial model download.
 
