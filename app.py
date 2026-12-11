@@ -35,6 +35,15 @@ def convert_video(data, suffix):
         return {"MP3": mp3.read_bytes(), "MPEG": mpeg.read_bytes()}
 
 
+def create_audio_preview(data, suffix):
+    """Normalize browser-incompatible audio formats to playable MP3."""
+    with tempfile.TemporaryDirectory() as temp:
+        source = Path(temp) / ("input" + suffix)
+        source.write_bytes(data)
+        return run_ffmpeg("-i", source, "-map", "0:a:0", "-vn", "-sn", "-dn",
+                          "-c:a", "libmp3lame", "-b:a", "128k", "-f", "mp3", "pipe:1")
+
+
 def decode_audio(data, suffix):
     # Feed Whisper a NumPy waveform, never a filename or PyAV container.
     with tempfile.TemporaryDirectory() as temp:
@@ -127,9 +136,35 @@ with audio_tab:
         key = fingerprint(data)
         if st.session_state.get("transcript_key") != key:
             st.session_state.pop("transcript", None)
+            st.session_state.pop("edited_transcript", None)
+            st.session_state.pop("transcript_editor", None)
             st.session_state.transcript_key = key
+        # Keep a browser-compatible player visible while editing the transcript.
+        st.markdown("**Listen to audio**")
+        try:
+            if source.startswith("Use converted"):
+                # Both converted files contain the same audio; MP3 plays in browsers.
+                preview = converted["MP3"]
+            elif Path(filename).suffix.lower() == ".mp3":
+                preview = data
+            else:
+                if st.session_state.get("preview_key") != key:
+                    st.session_state.pop("audio_preview", None)
+                    st.session_state.pop("preview_key", None)
+                    with st.spinner("Preparing audio playback…"):
+                        st.session_state.audio_preview = create_audio_preview(
+                            data, safe_suffix(filename, AUDIO_TYPES, ".audio"))
+                    st.session_state.preview_key = key
+                preview = st.session_state.audio_preview
+            st.audio(preview, format="audio/mpeg")
+            st.caption("Play, pause or seek through the audio while editing the transcript.")
+        except Exception as exc:
+            st.warning(f"Audio preview could not be prepared: {exc}. You can still try transcription.")
+
         if st.button("Transcribe audio", type="primary"):
             st.session_state.pop("transcript", None)
+            st.session_state.pop("edited_transcript", None)
+            st.session_state.pop("transcript_editor", None)
             try:
                 with st.spinner("Preparing audio and model (first run downloads the model)…"):
                     waveform = decode_audio(data, safe_suffix(filename, AUDIO_TYPES, ".audio"))
@@ -139,6 +174,8 @@ with audio_tab:
                         waveform, language=None, task="transcribe", vad_filter=True)
                     transcript = "\n".join(s.text.strip() for s in segments if s.text.strip())
                     st.session_state.transcript = (transcript, info.language)
+                    st.session_state["edited_transcript"] = transcript
+                    st.session_state["transcript_editor"] = transcript
             except Exception as exc:
                 st.error(f"Transcription failed: {exc}")
                 st.info("Check that the audio plays and that internet access is available for the first model download.")
@@ -147,14 +184,23 @@ with audio_tab:
             transcript, language = result
             st.success(f"Transcription complete · detected language: {language}")
             if transcript:
-                st.text_area("Transcript preview", transcript, height=300, disabled=True)
-                st.download_button("Download TXT", transcript.encode("utf-8"),
+                st.caption("Edit punctuation, spelling, spacing or any text below. Save your edits before downloading.")
+                with st.form("transcript_edit_form"):
+                    edited = st.text_area("Edit transcript", height=300, key="transcript_editor")
+                    if st.form_submit_button("Save edits"):
+                        st.session_state["edited_transcript"] = edited
+                        st.success("Edits saved.")
+                st.download_button("Download TXT", st.session_state["edited_transcript"].encode("utf-8"),
                                    Path(filename).stem + ".txt", "text/plain; charset=utf-8")
             else:
                 st.warning("No speech was detected. Try a clearer recording.")
     else:
         st.session_state.pop("transcript", None)
+        st.session_state.pop("edited_transcript", None)
+        st.session_state.pop("transcript_editor", None)
         st.session_state.pop("transcript_key", None)
+        st.session_state.pop("preview_key", None)
+        st.session_state.pop("audio_preview", None)
         st.info("Upload audio or convert a video first.")
 
 st.divider()
